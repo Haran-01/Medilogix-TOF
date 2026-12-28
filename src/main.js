@@ -210,15 +210,17 @@ function validateSessionId(sessionId) {
 function validatePatientDetails(patient) {
   if (!patient || typeof patient !== 'object') throw new Error('Patient details are required for every recording.');
   const patientName = String(patient.patientName || '').trim();
+  const hospitalName = String(patient.hospitalName || '').trim();
   const ageText = String(patient.age ?? '').trim();
   const age = Number(ageText);
   const patientGender = String(patient.gender || '').trim();
   const recordingDate = normalizeDate(patient.recordingDate);
   if (!patientName || patientName.length > 120) throw new Error('Enter a patient name of 1 to 120 characters for every recording.');
+  if (!hospitalName || hospitalName.length > 160) throw new Error('Enter a hospital name of 1 to 160 characters for every recording.');
   if (!/^\d{1,3}$/.test(ageText) || !Number.isInteger(age) || age < 0 || age > 150) throw new Error('Patient age must be a whole number between 0 and 150.');
   if (!['Male', 'Female', 'Other', 'Prefer not to say', 'Unknown'].includes(patientGender)) throw new Error('Choose a valid gender for every recording.');
   if (!recordingDate) throw new Error('Choose a valid recording date for every recording.');
-  return { patientName, age, patientGender, recordingDate };
+  return { patientName, hospitalName, age, patientGender, recordingDate };
 }
 
 function safeFileStem(value) {
@@ -251,7 +253,7 @@ function saveImportedSession(patient, sourceFileName, cloudOwnerId) {
   const metadataPath = path.join(sessionDir, 'session.json');
   const recordsPath = path.join(sessionDir, 'records.jsonl');
   const dateText = patient.recordingDateText || patient.recordingDate;
-  const fileHeader = [dateText, patient.patientName, String(patient.age), patient.patientGender].join('\n');
+  const fileHeader = [dateText, patient.patientName, String(patient.age), patient.patientGender, `Hospital: ${patient.hospitalName}`].join('\n');
   const patientFileContent = `${fileHeader}\n\n${patient.entries.map((entry) => entry.raw).join('\n')}${patient.entries.length ? '\n' : ''}`;
   let patientFilePath;
   let sessionDirCreated = false;
@@ -281,6 +283,7 @@ function saveImportedSession(patient, sourceFileName, cloudOwnerId) {
       cloudOwnerId,
       cloudSync: cloudOwnerId ? 'pending' : 'local_only',
       patientName: patient.patientName,
+      hospitalName: patient.hospitalName,
       patientAge: patient.age,
       patientGender: patient.patientGender,
       recordingDate: patient.recordingDate,
@@ -296,6 +299,27 @@ function saveImportedSession(patient, sourceFileName, cloudOwnerId) {
     if (patientFilePath && fs.existsSync(patientFilePath)) fs.unlinkSync(patientFilePath);
     throw error;
   }
+}
+
+async function knownHospitalNames(userId) {
+  const names = new Map();
+  try {
+    for (const hospital of await cloudBackend.listHospitals()) {
+      const name = String(hospital.name || '').trim();
+      if (name) names.set(name.toLocaleLowerCase(), name);
+    }
+  } catch { /* Existing names are still available from this account's local records. */ }
+  if (fs.existsSync(recordingsRoot())) {
+    for (const entry of fs.readdirSync(recordingsRoot(), { withFileTypes: true }).filter((item) => item.isDirectory())) {
+      try {
+        const metadata = JSON.parse(readSecureText(path.join(recordingsRoot(), entry.name, 'session.json'), safeStorage));
+        if (metadata.cloudOwnerId !== userId) continue;
+        const name = String(metadata.hospitalName || '').trim();
+        if (name) names.set(name.toLocaleLowerCase(), name);
+      } catch { /* Ignore local entries that are not readable session folders. */ }
+    }
+  }
+  return [...names.values()].sort((a, b) => a.localeCompare(b));
 }
 
 ipcMain.handle('serial:choose-port', (_event, portId) => {
@@ -365,7 +389,7 @@ ipcMain.handle('patient-import:stage-live', async () => {
   for (const [key, value] of pendingImports) if (value.expiresAt < Date.now()) pendingImports.delete(key);
   while (pendingImports.size >= 5) pendingImports.delete(pendingImports.keys().next().value);
   pendingImports.set(token, { userId: user.id, sourceFileName, recordings: parsed.recordings, sourceFormat: parsed.sourceFormat, liveCaptureId: capture.metadata.sessionId, expiresAt: Date.now() + 15 * 60 * 1000 });
-  return {
+  const preview = {
     canceled: false,
     token,
     sourceFileName,
@@ -373,12 +397,15 @@ ipcMain.handle('patient-import:stage-live', async () => {
     patients: parsed.recordings.map((patient) => ({
       recordingDate: patient.recordingDate || '',
       patientName: patient.patientName || '',
+      hospitalName: patient.hospitalName || '',
       age: patient.age == null ? '' : patient.age,
       gender: patient.gender || '',
       measurementCount: patient.measurementCount,
       headerReplacementCount: patient.headerReplacementCount
     }))
   };
+  preview.hospitalNames = await knownHospitalNames(user.id);
+  return preview;
 });
 ipcMain.handle('live-capture:discard', () => {
   if (activeSession) throw new Error('Disconnect from the instrument before discarding this capture.');
@@ -403,7 +430,7 @@ ipcMain.handle('patient-import:open', async () => {
   for (const [key, value] of pendingImports) if (value.expiresAt < Date.now()) pendingImports.delete(key);
   while (pendingImports.size >= 5) pendingImports.delete(pendingImports.keys().next().value);
   pendingImports.set(token, { userId: user.id, sourceFileName, recordings: parsed.recordings, sourceFormat: parsed.sourceFormat, expiresAt: Date.now() + 15 * 60 * 1000 });
-  return {
+  const preview = {
     canceled: false,
     token,
     sourceFileName,
@@ -411,12 +438,15 @@ ipcMain.handle('patient-import:open', async () => {
     patients: parsed.recordings.map((patient) => ({
       recordingDate: patient.recordingDate || '',
       patientName: patient.patientName || '',
+      hospitalName: patient.hospitalName || '',
       age: patient.age == null ? '' : patient.age,
       gender: patient.gender || '',
       measurementCount: patient.measurementCount,
       headerReplacementCount: patient.headerReplacementCount
     }))
   };
+  preview.hospitalNames = await knownHospitalNames(user.id);
+  return preview;
 });
 ipcMain.handle('patient-import:cancel', (_event, token) => pendingImports.delete(String(token || '')));
 ipcMain.handle('patient-import:commit', async (_event, { token, patients }) => {
@@ -491,6 +521,7 @@ ipcMain.handle('session:list', async () => {
         simulated: remote.simulated,
         imported: Boolean(remote.imported),
         recordingDate: remote.recording_date || null,
+        hospitalName: remote.hospital_name || null,
         patientName: remote.patient_name || null,
         patientAge: remote.patient_age == null ? null : Number(remote.patient_age),
         patientGender: remote.patient_gender || null,

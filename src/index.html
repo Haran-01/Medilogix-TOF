@@ -8,7 +8,7 @@
   <title>Medilogix TOF</title>
   <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="live-screen">
   <div class="app-shell">
     <header class="topbar">
       <a class="brand" href="#" aria-label="MedilogiX">
@@ -23,18 +23,10 @@
 
     <main>
       <section id="live-view" class="view">
-        <div class="page-heading">
-          <div><div class="eyebrow">RECORDING</div><h1>Live readings</h1><p>Connect your instrument to view its readings as they arrive.</p></div>
-          <div class="session-chip" id="session-chip"><span class="status-dot"></span><span id="session-state">Ready to connect</span></div>
-        </div>
-
         <section class="connect-panel panel">
           <div class="connection-brand-row">
             <div class="panel-heading"><div><h2>Connect your instrument</h2><p>Connect the instrument to your computer with its USB cable.</p></div></div>
             <img class="senstim-logo" src="assets/senstim-tof-logo.png" alt="SenStim TOF+ NMBA and PNS Monitor">
-          </div>
-          <div class="connection-controls">
-            <label class="field baud-field"><span>Connection speed</span><select id="baud-select"><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option selected>115200</option></select><small>Choose the speed set on your instrument.</small></label>
             <div class="connection-actions"><button class="button button-primary connect-button" id="connect-button"><span class="connect-icon">↔</span> Connect &amp; receive</button></div>
           </div>
           <div class="connection-footer"><span class="lock-icon">▣</span> Disconnect and save your readings before closing the app.</div>
@@ -48,7 +40,7 @@
             <div class="monitor-foot"><span><i class="legend-dot"></i>Original readings are preserved</span><span id="active-session-id">No recording in progress</span></div>
           </article>
           <aside class="side-column">
-            <article class="panel detail-panel"><div class="panel-heading"><div><h2>Current recording</h2><p>Recording details</p></div><span class="live-pill" id="recording-pill">READY</span></div><dl class="detail-list"><div><dt>Instrument</dt><dd id="detail-device">—</dd></div><div><dt>Connection speed</dt><dd id="detail-baud">—</dd></div><div><dt>Started at</dt><dd id="detail-start">—</dd></div><div><dt>Readings received</dt><dd id="detail-record-count">0</dd></div><div><dt>Saved to account</dt><dd id="detail-cloud-sync">—</dd></div></dl><div class="storage-note"><span class="storage-icon">▤</span><div><strong>Save when ready</strong><span>Readings are kept temporarily while you record. Disconnect, then choose Save recordings to create a separate record for each patient. Closing the app first will discard readings that you have not saved.</span></div></div></article>
+            <article class="panel detail-panel"><div class="panel-heading"><div><h2>Current recording</h2><p>Recording details</p></div><span class="live-pill" id="recording-pill">READY</span></div><dl class="detail-list"><div><dt>Instrument</dt><dd id="detail-device">—</dd></div><div><dt>Started at</dt><dd id="detail-start">—</dd></div><div><dt>Readings received</dt><dd id="detail-record-count">0</dd></div><div><dt>Saved to account</dt><dd id="detail-cloud-sync">—</dd></div></dl><div class="storage-note"><span class="storage-icon">▤</span><div><strong>Save when ready</strong><span>Readings are kept temporarily while you record. Disconnect, then choose Save recordings to create a separate record for each patient. Closing the app first will discard readings that you have not saved.</span></div></div></article>
           </aside>
         </section>
         <div class="notice" id="notice" role="status" hidden></div>
@@ -56,20 +48,20 @@
 
       <section id="recordings-view" class="view" hidden>
        <div id="recordings-home-page">
-        <div class="page-heading"><div><div class="eyebrow">YOUR RECORDS</div><h1>Recordings</h1><p>Open a date folder to find and review a patient’s record.</p></div><div class="recording-page-actions"><button class="button button-primary" id="import-recordings">＋ &nbsp; Import records</button><button class="button button-subtle" id="refresh-sessions">↻ &nbsp; Refresh</button></div></div>
-        <label class="recording-searchbar"><span class="recording-search-icon" aria-hidden="true">⌕</span><input id="recording-search-home" type="search" placeholder="Search dates, patient names, ages, or genders" aria-label="Search recording dates and patient details"><span class="recording-search-hint">Search all recordings</span></label><p class="recording-search-count" id="recording-search-count-home" role="status" aria-live="polite"></p>
+        <div class="recording-page-actions" hidden><button class="button button-primary" id="import-recordings">＋ &nbsp; Import records</button><button class="button button-subtle" id="refresh-sessions">↻ &nbsp; Refresh</button></div>
+        <label class="recording-searchbar"><span class="recording-search-icon" aria-hidden="true">⌕</span><input id="recording-search-home" type="search" placeholder="Search date, patient name, age, gender or hospital" aria-label="Search recording date, patient name, age, gender or hospital"></label><p class="recording-search-count" id="recording-search-count-home" role="status" aria-live="polite"></p>
         <section class="panel recordings-panel patient-recordings-panel"><div class="panel-heading"><div><h2>Patient recordings</h2><p>Each patient recording is stored and reviewed independently under your account.</p></div><button class="button button-subtle" id="open-recordings-folder">Open recordings folder</button></div><div id="patient-recordings-list" class="patient-recordings-list"><div class="recordings-empty">No patient files imported yet.</div></div></section>
        </div>
        <section id="patient-folder-page" class="recordings-subpage" hidden>
-        <div class="page-heading"><div><button class="button button-subtle recordings-back" id="back-to-folders">‹ &nbsp; Patient recordings</button><div class="eyebrow">DATE FOLDER</div><h1 id="patient-folder-title">Recordings</h1><p id="patient-folder-meta"></p></div></div>
-        <label class="recording-searchbar"><span class="recording-search-icon" aria-hidden="true">⌕</span><input id="recording-search-folder" type="search" placeholder="Search dates, patient names, ages, or genders" aria-label="Search recording dates and patient details"><span class="recording-search-hint">Search all recordings</span></label><p class="recording-search-count" id="recording-search-count-folder" role="status" aria-live="polite"></p>
+        <div class="page-heading folder-page-heading"><button class="button button-subtle recordings-back" id="back-to-folders">‹ &nbsp; Patient recordings</button><div class="folder-heading-copy"><span class="eyebrow">FOLDER</span><h1 id="patient-folder-title">Recordings</h1><p id="patient-folder-meta"></p></div></div>
+        <label class="recording-searchbar"><span class="recording-search-icon" aria-hidden="true">⌕</span><input id="recording-search-folder" type="search" placeholder="Search date, patient name, age, gender or hospital" aria-label="Search recording date, patient name, age, gender or hospital"></label><p class="recording-search-count" id="recording-search-count-folder" role="status" aria-live="polite"></p>
         <section class="panel recordings-panel"><div class="panel-heading"><div><h2>Patient files</h2><p>Choose a patient file to review its complete recording and graph.</p></div></div><div id="patient-folder-files" class="patient-folder-files"></div></section>
        </section>
        <section id="recording-detail-page" class="recordings-subpage" hidden>
         <div class="page-heading"><div><button class="button button-subtle recordings-back" id="back-to-patient-folder">‹ &nbsp; <span id="recording-back-label">Date folder</span></button></div><div class="recording-page-actions"><button class="button button-subtle" id="export-patient-recording">Export spreadsheet</button></div></div>
         <section class="panel review-panel recording-detail-panel" id="review-panel">
           <div class="panel-heading review-heading"><div><div class="eyebrow">PATIENT RECORDING</div><h2 id="review-title">Recording overview</h2><p id="review-meta"></p></div></div>
-          <div id="review-visualization"><div class="patient-summary" aria-label="Patient details"><div class="patient-summary-card"><span>Name</span><strong id="review-patient-name">—</strong></div><div class="patient-summary-card"><span>Age</span><strong id="review-patient-age">—</strong></div><div class="patient-summary-card"><span>Gender</span><strong id="review-patient-gender">—</strong></div></div><div class="chart-caveat">This graph displays readings from the selected patient record. It does not provide a diagnosis or treatment recommendation.</div>
+          <div id="review-visualization"><div class="patient-summary" aria-label="Patient details"><div class="patient-summary-card"><span>Name</span><strong id="review-patient-name">—</strong></div><div class="patient-summary-card"><span>Age</span><strong id="review-patient-age">—</strong></div><div class="patient-summary-card"><span>Gender</span><strong id="review-patient-gender">—</strong></div><div class="patient-summary-card"><span>Hospital</span><strong id="review-patient-hospital">—</strong></div></div><div class="chart-caveat">This graph displays readings from the selected patient record. It does not provide a diagnosis or treatment recommendation.</div>
           <div class="chart-toolbar"><div><strong>Measurements</strong><span id="chart-point-count">0 measurements</span></div><div class="chart-zoom"><button type="button" id="zoom-out" aria-label="Zoom out">−</button><button type="button" id="zoom-in" aria-label="Zoom in">+</button></div></div>
           <div class="chart-frame"><svg id="trend-chart" viewBox="0 0 1400 450" role="img" aria-label="Graph showing TOFR, TOFC, and PTC readings over time"></svg></div>
           <div class="chart-pan-row"><span id="chart-start-label">—</span><input id="chart-pan" type="range" min="0" max="100" value="100" aria-label="Navigate chart timeline"><span id="chart-end-label">—</span></div></div>

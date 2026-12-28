@@ -120,6 +120,7 @@ function createSupabaseBackend({ app, safeStorage, onAuthChange = () => {} }) {
       simulated: Boolean(metadata.simulated),
       imported: Boolean(metadata.imported),
       recording_date: metadata.recordingDate || null,
+      hospital_name: metadata.hospitalName || null,
       patient_name: metadata.patientName || null,
       patient_age: metadata.patientAge == null ? null : Number(metadata.patientAge),
       patient_gender: metadata.patientGender || null,
@@ -127,6 +128,10 @@ function createSupabaseBackend({ app, safeStorage, onAuthChange = () => {} }) {
       updated_at: new Date().toISOString(),
       device_metadata: { recordFormat: metadata.recordFormat || null, endDetail: metadata.endDetail || null }
     };
+    if (metadata.hospitalName) {
+      const { error: hospitalError } = await supabase.from('doctor_hospitals').upsert({ user_id: user.id, name: metadata.hospitalName }, { onConflict: 'user_id,name' });
+      if (hospitalError) throw hospitalError;
+    }
     const { error: sessionError } = await supabase.from('recording_sessions').upsert(sessionRow, { onConflict: 'id' });
     if (sessionError) throw sessionError;
 
@@ -205,14 +210,21 @@ function createSupabaseBackend({ app, safeStorage, onAuthChange = () => {} }) {
     syncRecording,
     async listSessions() {
       const { data, error } = await supabase.from('recording_sessions')
-        .select('id,device_name,baud_rate,started_at,ended_at,status,simulated,imported,recording_date,patient_name,patient_age,patient_gender,source_file_name')
+        .select('id,device_name,baud_rate,started_at,ended_at,status,simulated,imported,recording_date,hospital_name,patient_name,patient_age,patient_gender,source_file_name')
         .order('started_at', { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
+    async listHospitals() {
+      const { data, error } = await supabase.from('doctor_hospitals')
+        .select('name')
+        .order('name', { ascending: true });
       if (error) throw error;
       return data || [];
     },
     async getSessionRecords(sessionId) {
       const { data: metadata, error: sessionError } = await supabase.from('recording_sessions')
-        .select('id,device_name,baud_rate,started_at,ended_at,status,simulated,imported,recording_date,patient_name,patient_age,patient_gender,source_file_name')
+        .select('id,device_name,baud_rate,started_at,ended_at,status,simulated,imported,recording_date,hospital_name,patient_name,patient_age,patient_gender,source_file_name')
         .eq('id', sessionId).single();
       if (sessionError) throw sessionError;
       const { data: records, error } = await supabase.from('recording_events')
@@ -230,6 +242,7 @@ function createSupabaseBackend({ app, safeStorage, onAuthChange = () => {} }) {
           simulated: metadata.simulated,
           imported: metadata.imported,
           recordingDate: metadata.recording_date,
+          hospitalName: metadata.hospital_name,
           patientName: metadata.patient_name,
           patientAge: metadata.patient_age,
           patientGender: metadata.patient_gender,

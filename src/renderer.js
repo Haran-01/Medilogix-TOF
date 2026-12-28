@@ -2,6 +2,7 @@ const $ = (selector) => document.querySelector(selector);
 const output = $('#serial-output');
 const notice = $('#notice');
 const pickerDialog = $('#device-dialog');
+const DEFAULT_BAUD_RATE = 115200;
 let visibleCount = 0;
 let captureMessageCount = 0;
 let liveCaptureReady = false;
@@ -43,23 +44,18 @@ function formatDate(value) {
 function setConnected(connected, session = currentSession) {
   $('#connect-button').disabled = connected;
   $('#disconnect-button').disabled = !connected;
-  $('#baud-select').disabled = connected;
-  $('#session-chip').classList.toggle('connected', connected);
   $('#monitor-dot').classList.toggle('connected', connected);
-  $('#session-state').textContent = connected ? 'Connected · receiving readings' : session?.status === 'interrupted' ? 'Connection interrupted · not saved' : liveCaptureReady ? 'Ready to save' : 'Ready to connect';
   $('#monitor-subtitle').textContent = connected ? 'Readings are arriving from your instrument.' : liveCaptureReady ? 'Your readings are ready. Save them to create patient records.' : 'Your instrument readings will appear here.';
   $('#recording-pill').textContent = connected ? 'RECEIVING' : 'READY';
   $('#recording-pill').classList.toggle('on', connected);
   if (session) {
     currentSession = session;
     $('#detail-device').textContent = 'Connected';
-    $('#detail-baud').textContent = session.baudRate ? `${Number(session.baudRate).toLocaleString()} bits/s` : '—';
     $('#detail-start').textContent = formatDate(session.startedAt);
     $('#active-session-id').textContent = connected || liveCaptureReady ? 'Not saved yet' : 'Saved';
     $('#detail-cloud-sync').textContent = cloudSyncLabel(session.cloudSync);
   } else if (!connected) {
     $('#detail-device').textContent = '—';
-    $('#detail-baud').textContent = '—';
     $('#detail-start').textContent = '—';
     $('#active-session-id').textContent = 'No recording in progress';
     $('#detail-cloud-sync').textContent = 'On this computer';
@@ -184,7 +180,7 @@ async function connect() {
       vendorId: display(info.usbVendorId),
       productId: display(info.usbProductId)
     };
-    const baudRate = Number($('#baud-select').value);
+    const baudRate = DEFAULT_BAUD_RATE;
     await port.open({ baudRate, dataBits: 8, stopBits: 1, parity: 'none', flowControl: 'none' });
     serialPort = port;
     try {
@@ -228,7 +224,7 @@ async function refreshSessions() {
   renderPatientRecordings(allPatientRecordings);
   if (activePatientFolder && !$('#patient-folder-page').hidden) {
     const refreshedFolder = patientFolders.get(activePatientFolder);
-    $('#patient-folder-meta').textContent = `${refreshedFolder?.length || 0} patient ${refreshedFolder?.length === 1 ? 'recording' : 'recordings'} match this folder/search`;
+    $('#patient-folder-meta').textContent = `${refreshedFolder?.length || 0} patient ${refreshedFolder?.length === 1 ? 'recording' : 'recordings'}`;
     renderPatientFolderFiles(refreshedFolder || []);
   }
 }
@@ -252,7 +248,7 @@ function renderPatientRecordings(sessions) {
   }
   if (recordingSearchQuery && !groups.size) {
     const empty = document.createElement('div'); empty.className = 'recordings-empty';
-    empty.textContent = 'No matching folders or patient recordings. Try a date, name, age, or gender.'; container.append(empty); updateRecordingSearchCounts(); return;
+    empty.textContent = 'No matching folders or patient recordings. Try a date, patient name, age, gender, or hospital.'; container.append(empty); updateRecordingSearchCounts(); return;
   }
   for (const [date, records] of [...groups.entries()].sort(([a], [b]) => b.localeCompare(a))) {
     records.sort((a, b) => String(a.patientName || '').localeCompare(String(b.patientName || '')));
@@ -288,12 +284,13 @@ function canonicalGender(value) {
 function matchesPatientSearch(session, query) {
   if (!query) return true;
   const name = String(session.patientName ?? session.patient_name ?? '').toLocaleLowerCase();
+  const hospital = String(session.hospitalName ?? session.hospital_name ?? '').toLocaleLowerCase();
   const age = String(session.patientAge ?? session.patient_age ?? '').toLocaleLowerCase();
   const gender = String(session.patientGender ?? session.patient_gender ?? session.gender ?? '').trim().toLocaleLowerCase();
   const genderQuery = canonicalGender(query);
   const normalizedGender = canonicalGender(gender);
   if (['male', 'female', 'other'].includes(genderQuery)) return normalizedGender === genderQuery;
-  return name.includes(query) || age.includes(query) || gender.includes(query);
+  return name.includes(query) || hospital.includes(query) || age.includes(query) || gender.includes(query);
 }
 
 function updateRecordingSearchCounts() {
@@ -324,7 +321,7 @@ function openPatientFolder(date) {
   if (!records) return;
   activePatientFolder = date;
   $('#patient-folder-title').textContent = date;
-  $('#patient-folder-meta').textContent = `${records.length} patient ${records.length === 1 ? 'recording' : 'recordings'} in this date folder`;
+  $('#patient-folder-meta').textContent = `${records.length} patient ${records.length === 1 ? 'recording' : 'recordings'}`;
   $('#recording-back-label').textContent = date;
   renderPatientFolderFiles(records);
   updateRecordingSearchCounts();
@@ -339,7 +336,7 @@ function updateRecordingSearch(value) {
   updateRecordingSearchCounts();
   if (!$('#patient-folder-page').hidden && activePatientFolder) {
     const records = patientFolders.get(activePatientFolder) || [];
-    $('#patient-folder-meta').textContent = `${records.length} patient ${records.length === 1 ? 'recording' : 'recordings'} match this folder/search`;
+    $('#patient-folder-meta').textContent = `${records.length} patient ${records.length === 1 ? 'recording' : 'recordings'}`;
     renderPatientFolderFiles(records);
   }
 }
@@ -357,7 +354,7 @@ function renderPatientFolderFiles(records) {
     const icon = document.createElement('span'); icon.className = 'patient-file-icon'; icon.setAttribute('aria-hidden', 'true'); icon.textContent = '▤';
     const identity = document.createElement('span'); identity.className = 'patient-file-identity';
     const name = document.createElement('strong'); name.textContent = session.patientName || 'Patient recording';
-    const details = document.createElement('small'); details.textContent = [session.patientAge == null ? null : `${session.patientAge} years`, session.patientGender].filter(Boolean).join(' · ') || 'Patient details not provided';
+    const details = document.createElement('small'); details.textContent = [session.patientAge == null ? null : `${session.patientAge} years`, session.patientGender, session.hospitalName].filter(Boolean).join(' · ') || 'Patient details not provided';
     identity.append(name, details);
     const meta = document.createElement('span'); meta.className = 'patient-file-meta';
     meta.textContent = session.recordCount == null
@@ -442,6 +439,7 @@ async function openReview(sessionId, remoteOnly = false, viewMode = 'graph', fro
     $('#review-patient-name').textContent = metadata.patientName || 'Not provided';
     $('#review-patient-age').textContent = metadata.patientAge == null ? 'Not provided' : `${metadata.patientAge} years`;
     $('#review-patient-gender').textContent = metadata.patientGender || 'Not provided';
+    $('#review-patient-hospital').textContent = metadata.hospitalName || 'Not provided';
     $('#review-visualization').hidden = false;
     renderReviewRecords(reviewedRecords);
     window.renderSessionChart(reviewedRecords, $('#chart-pan').value, chartZoom);
@@ -463,6 +461,7 @@ function clearImportedReview() {
   $('#review-patient-name').textContent = '—';
   $('#review-patient-age').textContent = '—';
   $('#review-patient-gender').textContent = '—';
+  $('#review-patient-hospital').textContent = '—';
   $('#trend-chart').replaceChildren();
   reviewedRecords = [];
   reviewedImported = false;
@@ -492,6 +491,11 @@ function showRecordingPreview(preview, isLive = false) {
 function renderImportPreview(preview) {
   const container = $('#import-patient-fields');
   container.replaceChildren();
+  const hospitalList = document.createElement('datalist'); hospitalList.id = 'hospital-name-suggestions';
+  for (const name of preview.hospitalNames || []) {
+    const option = document.createElement('option'); option.value = name; hospitalList.append(option);
+  }
+  container.append(hospitalList);
   $('#import-description').textContent = `${preview.sourceFileName} · ${preview.patients.length} recording${preview.patients.length === 1 ? '' : 's'} detected. Review the patient details and dates before saving.`;
   preview.patients.forEach((patient, index) => {
     const card = document.createElement('section'); card.className = 'import-patient-card';
@@ -516,7 +520,11 @@ function renderImportPreview(preview) {
     }
     gender.value = patient.gender || '';
     genderLabel.append(gender); inputs.append(genderLabel);
+    const hospitalLabel = document.createElement('label'); hospitalLabel.className = 'import-patient-hospital'; hospitalLabel.textContent = 'Hospital name';
+    const hospital = document.createElement('input'); hospital.name = 'hospitalName'; hospital.type = 'text'; hospital.value = patient.hospitalName || ''; hospital.required = true; hospital.maxLength = 160; hospital.autocomplete = 'off'; hospital.setAttribute('list', hospitalList.id);
+    hospitalLabel.append(hospital);
     card.append(cardHeading, inputs); container.append(card);
+    card.append(hospitalLabel);
   });
 }
 
@@ -562,6 +570,7 @@ $('#import-patients-form').addEventListener('submit', async (event) => {
   const patients = [...$('#import-patient-fields').querySelectorAll('.import-patient-card')].map((card) => ({
     recordingDate: card.querySelector('[name="recordingDate"]').value,
     patientName: card.querySelector('[name="patientName"]').value,
+    hospitalName: card.querySelector('[name="hospitalName"]').value,
     age: card.querySelector('[name="age"]').value,
     gender: card.querySelector('[name="gender"]').value
   }));
@@ -594,6 +603,8 @@ $('#import-dialog').addEventListener('cancel', () => {
 });
 
 document.querySelectorAll('.nav-item').forEach((button) => button.addEventListener('click', () => {
+  document.body.classList.toggle('live-screen', button.dataset.view === 'live');
+  document.body.classList.toggle('recordings-screen', button.dataset.view === 'recordings');
   document.querySelectorAll('.nav-item').forEach((item) => item.classList.toggle('active', item === button));
   $('#live-view').hidden = button.dataset.view !== 'live';
   $('#recordings-view').hidden = button.dataset.view !== 'recordings';

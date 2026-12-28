@@ -120,7 +120,7 @@
     $('#empty-state').hidden = true;
     $('#result-count').textContent = 'Loading recordings…';
     try {
-      const rows = await requestAllRows('/rest/v1/recording_sessions?select=id,recording_date,patient_name,patient_age,patient_gender,started_at,ended_at,status,imported&imported=eq.true&order=recording_date.desc,started_at.desc');
+      const rows = await requestAllRows('/rest/v1/recording_sessions?select=id,recording_date,patient_name,patient_age,patient_gender,hospital_name,started_at,ended_at,status,imported&imported=eq.true&order=recording_date.desc,started_at.desc');
       if (!authSession?.access_token) return;
       recordings = Array.isArray(rows) ? rows : [];
       renderFolders($('#search').value);
@@ -142,9 +142,19 @@
     return new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
   }
 
+  function canonicalGender(value) {
+    const normalized = String(value ?? '').trim().toLocaleLowerCase();
+    if (['m', 'male', 'man'].includes(normalized)) return 'male';
+    if (['f', 'female', 'woman'].includes(normalized)) return 'female';
+    if (['other', 'non-binary', 'nonbinary'].includes(normalized)) return 'other';
+    return normalized;
+  }
+
   function matchesSearch(record, query) {
     if (!query) return true;
-    return [dateKey(record), record.patient_name, record.patient_age, record.patient_gender]
+    const genderQuery = canonicalGender(query);
+    if (['male', 'female', 'other'].includes(genderQuery)) return canonicalGender(record.patient_gender) === genderQuery;
+    return [dateKey(record), record.patient_name, record.patient_age, record.patient_gender, record.hospital_name]
       .some((value) => String(value ?? '').toLocaleLowerCase().includes(query));
   }
 
@@ -222,7 +232,7 @@
       const icon = document.createElement('span'); icon.className = 'file-icon'; icon.textContent = '▤'; icon.setAttribute('aria-hidden', 'true');
       const identity = document.createElement('span'); identity.className = 'record-identity';
       const name = document.createElement('strong'); name.textContent = record.patient_name || 'Patient recording';
-      const demographics = document.createElement('small'); demographics.textContent = [record.patient_age == null ? null : `${record.patient_age} years`, record.patient_gender].filter(Boolean).join(' · ') || 'Patient details not provided';
+      const demographics = document.createElement('small'); demographics.textContent = [record.patient_age == null ? null : `${record.patient_age} years`, record.patient_gender, record.hospital_name].filter(Boolean).join(' · ') || 'Patient details not provided';
       identity.append(name, demographics);
       const count = document.createElement('span'); count.className = 'record-readings'; count.textContent = 'Open recording ›';
       button.append(icon, identity, count);
@@ -238,7 +248,7 @@
     $('#detail-date').textContent = formatDate(dateKey(record));
     $('#detail-back-label').textContent = formatDate(currentFolder);
     $('#patient-facts').replaceChildren();
-    for (const [label, value] of [['Name', record.patient_name || 'Not provided'], ['Age', record.patient_age == null ? 'Not provided' : `${record.patient_age} years`], ['Gender', record.patient_gender || 'Not provided']]) {
+    for (const [label, value] of [['Name', record.patient_name || 'Not provided'], ['Age', record.patient_age == null ? 'Not provided' : `${record.patient_age} years`], ['Gender', record.patient_gender || 'Not provided'], ['Hospital', record.hospital_name || 'Not provided']]) {
       const card = document.createElement('div'); card.className = 'fact-card';
       const heading = document.createElement('span'); heading.textContent = label;
       const content = document.createElement('strong'); content.textContent = value;

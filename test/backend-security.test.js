@@ -6,6 +6,7 @@ const test = require('node:test');
 const root = path.join(__dirname, '..');
 const migration = fs.readFileSync(path.join(root, 'supabase', 'migrations', '202610290001_initial_recordings.sql'), 'utf8');
 const patientMigration = fs.readFileSync(path.join(root, 'supabase', 'migrations', '202611020001_patient_recording_metadata.sql'), 'utf8');
+const hospitalMigration = fs.readFileSync(path.join(root, 'supabase', 'migrations', '202612280001_hospital_recordings.sql'), 'utf8');
 const backend = fs.readFileSync(path.join(root, 'src', 'backend', 'supabase.js'), 'utf8');
 const exampleEnv = fs.readFileSync(path.join(root, '.env.example'), 'utf8');
 
@@ -31,6 +32,21 @@ test('patient import metadata is stored on the existing owner-scoped recording s
   assert.match(main, /session\.cloudOwnerId === signedInUser\?\.id/);
   assert.match(main, /owns this patient recording/);
   assert.match(main, /patient-import:open[\s\S]*cloudBackend\.getUser/);
+});
+
+test('hospital names are private to each doctor and stored with patient recordings', () => {
+  assert.match(hospitalMigration, /create table if not exists public\.doctor_hospitals/i);
+  assert.match(hospitalMigration, /unique \(user_id, name\)/i);
+  assert.match(hospitalMigration, /alter table public\.doctor_hospitals enable row level security/i);
+  assert.match(hospitalMigration, /using \(\(select auth\.uid\(\)\) = user_id\)/i);
+  assert.match(hospitalMigration, /with check \(\(select auth\.uid\(\)\) = user_id\)/i);
+  assert.match(hospitalMigration, /add column if not exists hospital_name text/i);
+  assert.match(backend, /hospital_name: metadata\.hospitalName/);
+  assert.match(backend, /from\('doctor_hospitals'\)\.upsert/);
+  assert.match(backend, /async listHospitals\(\)/);
+  const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+  assert.match(main, /hospitalName: patient\.hospitalName/);
+  assert.match(main, /knownHospitalNames\(user\.id\)/);
 });
 
 test('desktop backend uses only public Supabase configuration and encrypted auth storage', () => {

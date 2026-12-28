@@ -73,6 +73,11 @@ function normalizeGender(value) {
   return GENDERS.get(String(value || '').trim().toLowerCase()) || '';
 }
 
+function parseHospitalHeader(value) {
+  const match = String(value || '').trim().match(/^hospital(?:\s+name)?\s*:\s*(.*?)\s*$/i);
+  return match?.[1]?.trim() || '';
+}
+
 function makeEntry(raw, source = {}) {
   return { raw: String(raw ?? '').replace(/\r$/, ''), sourceSequence: source.sequence || null, sourceReceivedAt: source.receivedAt || null, mode: source.mode || null, eventType: source.eventType || null, complete: source.complete };
 }
@@ -121,6 +126,7 @@ function splitImportedFile(text) {
     recordingDate: header.recordingDate || null,
     recordingDateText: header.recordingDateText || null,
     patientName: header.patientName || '',
+    hospitalName: header.hospitalName || '',
     age: header.age ?? null,
     gender: header.gender || '',
     sourceHeader: header.sourceHeader || null,
@@ -202,9 +208,15 @@ function splitImportedFile(text) {
         let consumedThrough = next;
         // Demographic fields may be incomplete or arrive in either order. Consume
         // only recognized metadata so it cannot leak into the patient's readings.
-        for (let fieldCount = 0; fieldCount < 2; fieldCount += 1) {
+        for (let fieldCount = 0; fieldCount < 3; fieldCount += 1) {
           const field = entries[consumedThrough + 1]?.raw.trim();
           if (!field || parseDateOnlyHeader(field) || parseCompactPatientHeader(field)) break;
+          const hospitalName = parseHospitalHeader(field);
+          if (!current.hospitalName && hospitalName) {
+            current.hospitalName = hospitalName;
+            consumedThrough += 1;
+            continue;
+          }
           if (current.age == null && /^\d{1,3}$/.test(field) && Number(field) <= 150) {
             current.age = Number(field);
             consumedThrough += 1;
@@ -234,4 +246,4 @@ function splitImportedFile(text) {
   return { sourceFormat: structuredExport ? 'medilogix-export' : 'text-or-csv', recordings: segments };
 }
 
-module.exports = { normalizeDate, parseCsv, parseCompactPatientHeader, splitCapturedRecords, splitImportedFile };
+module.exports = { normalizeDate, parseCsv, parseCompactPatientHeader, parseHospitalHeader, splitCapturedRecords, splitImportedFile };

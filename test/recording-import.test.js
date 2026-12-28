@@ -52,6 +52,17 @@ test('consumes available demographics without treating a gender line as a readin
   assert.deepEqual(patient.entries.map((entry) => entry.raw), ['T', '15:00,74']);
 });
 
+test('reads a saved hospital header as patient metadata and keeps it out of measurements', () => {
+  const result = splitImportedFile([
+    '2026-11-02', 'Jane Doe', '45', 'Female', 'Hospital: North Clinic', 'T', '15:00,74'
+  ].join('\n'));
+  const patient = result.recordings[0];
+
+  assert.equal(patient.hospitalName, 'North Clinic');
+  assert.equal(patient.measurementCount, 1);
+  assert.deepEqual(patient.entries.map((entry) => entry.raw), ['T', '15:00,74']);
+});
+
 test('recognizes day-first date headers with times as patient boundaries', () => {
   const result = splitImportedFile([
     '02/11/2026 10:30:00', 'John Doe', '45', 'Male', 'T', '23:00,74',
